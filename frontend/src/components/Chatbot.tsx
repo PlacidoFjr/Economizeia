@@ -150,8 +150,9 @@ export default function Chatbot() {
         retry: retry ? request : undefined,
       })
       if (!retry) {
-        await history.refetch()
         if (response?.status !== 409) setInputText(request.message)
+        // Refresh drafts in the background; an error must stop the typing indicator immediately.
+        void history.refetch()
       }
     } finally {
       setSending(null)
