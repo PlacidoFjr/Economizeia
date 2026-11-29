@@ -47,6 +47,20 @@ class FinancialChatIntegrationTests(unittest.TestCase):
     def plans(self):
         return self.db.query(FinancialPlanItem).filter_by(user_id=self.uid).all()
 
+    def test_personal_chat_ignores_legacy_monthly_message_limits(self):
+        for premium, previous_count in ((False, 25), (True, 1000)):
+            self.user.notif_prefs = dict(is_premium=premium, chatbot_messages_this_month=previous_count,
+                                        chatbot_month_reset_date="2026-11-01", timezone="America/Sao_Paulo")
+            self.db.commit()
+            self.assertEqual(self.chat("Meu planejamento mensal")["action"], "financial_summary")
+            self.assertEqual(self.chat("Gastei 10 de mercado hoje")["action"], "confirm_transactions")
+            self.assertEqual(self.chat("cancelar")["action"], "cancelled")
+            entry = dict(kind="expense", name="Mercado", amount_cents=1000, day="2026-11-25")
+            self.assertEqual(self.chat("Novo gasto", entry=entry)["action"], "confirm_transactions")
+            self.chat("sim")
+            self.assertEqual(self.db.get(User, self.uid).notif_prefs["timezone"], "America/Sao_Paulo")
+        self.assertEqual(len(self.bills()), 2)
+
     def test_confirmation_and_duplicate(self):
         message = "Gastei R$ 35 no Uber hoje\nAcademia: R$ 150/mês previsto, paga pelo meu pai\nReserva: R$ 400/mês"
         self.assertEqual(self.chat(message)["action"], "confirm_transactions")

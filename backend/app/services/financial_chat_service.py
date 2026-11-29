@@ -132,17 +132,6 @@ def set_draft(state, draft, now):
     state.expires_at = now + timedelta(minutes=30) if draft else None
 
 
-def take_quota(user, today):
-    prefs = dict(user.notif_prefs or {})
-    month = today.strftime("%Y-%m")
-    count = int(prefs.get("chatbot_messages_this_month") or 0) if str(prefs.get("chatbot_month_reset_date") or "")[:7] == month else 0
-    limit = 1000 if prefs.get("is_premium") else 25
-    if count >= limit:
-        raise HTTPException(status_code=429, detail=f"Limite mensal de {limit} mensagens atingido. Você ainda pode confirmar ou cancelar o rascunho.")
-    prefs.update(chatbot_messages_this_month=count + 1, chatbot_month_reset_date=month + "-01")
-    user.notif_prefs = prefs
-
-
 def lock_user(db, uid):
     return db.query(User).filter(User.id == uid).populate_existing().with_for_update().one()
 
@@ -347,7 +336,6 @@ def process_message(message, user, state, db, now, expected_draft):
         return reply(f"Concluí {len(pending)} operação(ões).\n\n" + "\n".join("• " + describe(item) for item in pending) + total_text + ("\n\n" + "\n".join(impact) if impact else ""),
                      "transactions_created", ids[0] if ids else None)
 
-    take_quota(user, today)
     if intent in (Intent.CONSULT, Intent.SIMULATE, Intent.COMPARE):
         month = get_month(message, today)
         if norm(message).strip(".?! ") in {"e no mes passado", "e mes passado", "e no mes anterior"} and state.last_month:
@@ -437,7 +425,6 @@ def handle_financial_chat(message, current_user, db, request_id=None, expected_d
             raise HTTPException(422, "Informe uma descrição em uma linha.")
         if state.draft and state.expires_at and state.expires_at > now:
             raise HTTPException(409, "Confirme ou cancele o rascunho pendente antes de adicionar outro lançamento.")
-        take_quota(user, today)
         item = {"kind": entry["kind"], "name": name, "amount_cents": entry["amount_cents"],
                 "day": entry["day"], "month": entry["day"][:7], "frequency": "actual",
                 "payer": "self", "category": category(name, entry["kind"]), "notes": entry.get("notes")}
