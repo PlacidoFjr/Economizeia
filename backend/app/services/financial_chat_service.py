@@ -350,7 +350,9 @@ def process_message(message, user, state, db, now, expected_draft):
         state.last_month = month
         question = contextual_query(db, user.id, message, today)
         text = answer(financial_data(db, user.id, FinancialPlanItem), month, question, today, intent, day)
-        if day != 1:
+        if day != 1 and intent == Intent.COMPARE:
+            text = f"Comparação de ciclos financeiros (virada no dia {day})\n" + text
+        elif day != 1:
             start, end = period_bounds(month, day)
             text = f"Ciclo de {start:%d/%m/%Y} a {end:%d/%m/%Y}\n" + text
         return reply(text, "financial_summary")

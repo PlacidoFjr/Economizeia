@@ -178,7 +178,8 @@ def answer(data, month, query, today, intent, cycle_day=1):
             if period not in periods:
                 periods.append(period)
         if len(periods) == 1:
-            periods.append(today.strftime("%Y-%m") if "mes passado" in n and month != today.strftime("%Y-%m") else month_add(month, -1))
+            current_period = period_month(today, cycle_day)
+            periods.append(current_period if "mes passado" in n and month != current_period else month_add(month, -1))
         current, previous = sorted(periods[:2], reverse=True)
         kind = "income" if re.search(r"\b(?:receit|receb)", n) else "balance" if "saldo" in n else "expense"
         label = {"income": "Receitas recebidas", "balance": "Resultado realizado", "expense": "Despesas próprias realizadas"}[kind]

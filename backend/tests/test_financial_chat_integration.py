@@ -88,6 +88,10 @@ class FinancialChatIntegrationTests(unittest.TestCase):
             response = self.chat("Qual meu saldo?")["response"]
             self.assertIn("24/11/2026 a 23/12/2026", response)
             self.assertIn("1.840,00", response)
+            comparison = self.chat("Compare meu saldo com o mês passado")["response"]
+            self.assertIn("2026-11", comparison)
+            self.assertIn("2026-10", comparison)
+            self.assertNotIn("2026-12", comparison)
             self.chat("Gastei 20 no mercado hoje")
             confirmation = self.chat("sim")
             self.assertIn("Restam R$ 330,00", confirmation["response"])
