@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.services.audit_service import audit_service
 from app.services.notification_service import notification_service
 from app.services.rate_limit_service import rate_limit_service
+from app.services.financial_period import cycle_day
 from app.api.dependencies import get_current_user
 from fastapi import Request
 
@@ -564,6 +565,7 @@ class UserResponse(BaseModel):
     email: str
     email_verified: bool
     is_active: bool
+    financial_cycle_day: int = 1
 
 
 @router.get("/me", response_model=UserResponse)
@@ -576,6 +578,7 @@ async def get_current_user_info(
         name=current_user.name,
         email=current_user.email,
         email_verified=current_user.email_verified,
-        is_active=current_user.is_active
+        is_active=current_user.is_active,
+        financial_cycle_day=cycle_day(current_user),
     )
 

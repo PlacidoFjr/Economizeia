@@ -61,6 +61,48 @@ class FinancialChatIntegrationTests(unittest.TestCase):
             self.assertEqual(self.db.get(User, self.uid).notif_prefs["timezone"], "America/Sao_Paulo")
         self.assertEqual(len(self.bills()), 2)
 
+    def test_salary_cycle_survives_calendar_change_and_carries_balance(self):
+        from app.api.v1.chatbot import financial_overview
+        self.user.notif_prefs = {"financial_cycle_day": 24}
+        for kind, amount, day, status in [
+            (BillType.INCOME, 2000, date(2026, 11, 24), BillStatus.PAID),
+            (BillType.EXPENSE, 10, date(2026, 11, 23), BillStatus.PAID),
+            (BillType.EXPENSE, 100, date(2026, 11, 25), BillStatus.PAID),
+            (BillType.EXPENSE, 50, date(2026, 12, 1), BillStatus.PAID),
+            (BillType.EXPENSE, 75, date(2026, 12, 10), BillStatus.PENDING),
+        ]:
+            self.db.add(Bill(user_id=self.uid, type=kind, amount=amount, due_date=day,
+                             status=status, category="alimentacao", issuer="Mercado", is_bill=False))
+        self.db.add(FinancialPlanItem(user_id=self.uid, data=dict(kind="expense", payer="self",
+            frequency="monthly", month="2026-11", day=None, amount_cents=50000, category="alimentacao", name="Alimentação")))
+        self.db.commit()
+        with patch("app.api.v1.chatbot.user_today", return_value=date(2026, 12, 1)):
+            overview = financial_overview(current_user=self.user, db=self.db)
+        self.assertEqual(overview["month"], "2026-11")
+        self.assertEqual(overview["period"], dict(start="2026-11-24", end="2026-12-23", cycle_day=24))
+        self.assertEqual(overview["actual"]["opening"], -1000)
+        self.assertEqual(overview["actual"]["balance"], 184000)
+        self.assertEqual(overview["actual"]["pending"], 7500)
+        self.assertEqual(overview["spending"][0]["remaining"], 35000)
+        with patch("app.services.financial_chat_service.today_local", return_value=date(2026, 12, 1)):
+            response = self.chat("Qual meu saldo?")["response"]
+            self.assertIn("24/11/2026 a 23/12/2026", response)
+            self.assertIn("1.840,00", response)
+            self.chat("Gastei 20 no mercado hoje")
+            confirmation = self.chat("sim")
+            self.assertIn("Restam R$ 330,00", confirmation["response"])
+        for kind, amount in ((BillType.INCOME, 2000), (BillType.EXPENSE, 30)):
+            self.db.add(Bill(user_id=self.uid, type=kind, amount=amount, due_date=date(2026, 12, 24),
+                             status=BillStatus.PAID, category="alimentacao", is_bill=False))
+        self.db.commit()
+        with patch("app.api.v1.chatbot.user_today", return_value=date(2026, 12, 24)):
+            overview = financial_overview(current_user=self.user, db=self.db)
+        self.assertEqual(overview["month"], "2026-12")
+        self.assertEqual(overview["actual"]["opening"], 182000)
+        self.assertEqual(overview["actual"]["income"], 200000)
+        self.assertEqual(overview["actual"]["balance"], 379000)
+        self.assertEqual(len(self.bills()), 8)
+
     def test_confirmation_and_duplicate(self):
         message = "Gastei R$ 35 no Uber hoje\nAcademia: R$ 150/mês previsto, paga pelo meu pai\nReserva: R$ 400/mês"
         self.assertEqual(self.chat(message)["action"], "confirm_transactions")

@@ -441,10 +441,10 @@ def due_dates_in_month(item, month):
     return [date(year, number, min(start.day, monthrange(year, number)[1]))]
 
 
-def plan_totals(items, month):
+def plan_totals(items, month, count_occurrences=occurrence_count):
     out = dict(income=0, expense=0, third=0, budget=0, reserve=0, third_actual=0, reserve_actual=0)
     for item in items:
-        count = occurrence_count(item, month)
+        count = count_occurrences(item, month)
         if not count:
             continue
         total = item["amount_cents"] * count

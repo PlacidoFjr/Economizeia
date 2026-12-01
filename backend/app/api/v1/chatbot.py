@@ -16,6 +16,7 @@ from app.db.models import User
 from app.services.financial_chat_service import clear_history, handle_financial_chat, monthly_financial_overview, read_history, user_today
 
 from app.services.financial_plan_editor import PlanEdit, delete_item, list_items, update_item
+from app.services.financial_period import cycle_day, period_month
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -60,7 +61,7 @@ def chat_with_assistant(chat_data: ChatMessage, current_user: User = Depends(get
 @router.get("/overview")
 def financial_overview(month: Optional[str] = None, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     today = user_today(current_user)
-    month = month or today.strftime("%Y-%m")
+    month = month or period_month(today, cycle_day(current_user))
     if not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", month):
         raise HTTPException(status_code=422, detail="Informe o mês no formato AAAA-MM.")
     return monthly_financial_overview(db, current_user.id, month, today)
@@ -109,9 +110,10 @@ def update_spending_link(bill_id: UUID, edit: SpendingLink,
         row = db.query(FinancialPlanItem).filter_by(id=edit.plan_id, user_id=current_user.id).first()
         if row is None or row.data["kind"] not in ("expense", "budget") or row.data["payer"] not in ("self", "shared"):
             raise HTTPException(422, "Escolha uma referência de gastos própria.")
-        from app.services.financial_chat_parser import occurrence_count
-        if not bill.due_date or not occurrence_count(row.data, bill.due_date.strftime("%Y-%m")):
-            raise HTTPException(422, "A referência precisa estar vigente no mês do gasto.")
+        from app.services.financial_period import period_count
+        day = cycle_day(current_user)
+        if not bill.due_date or not period_count(row.data, period_month(bill.due_date, day), day):
+            raise HTTPException(422, "A referência precisa estar vigente no período do gasto.")
         bill.category = row.data["category"]
         bill.expense_plan_id = str(edit.plan_id)
     else:

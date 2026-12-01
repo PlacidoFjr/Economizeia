@@ -19,6 +19,7 @@ from app.services.financial_chat_parser import (
 from app.services.financial_chat_records import apply_item, bill_snapshot, matching_open_bills, matching_plan_rows, mutation_draft
 from app.services.financial_overview import answer, financial_data, overview_from_data
 from app.services.financial_spending import references, reference_candidates
+from app.services.financial_period import cycle_day, period_month, period_bounds
 
 
 class FinancialChatState(Base):
@@ -65,7 +66,9 @@ def user_today(user):
 
 
 def monthly_financial_overview(db, uid, month, today=None):
-    return overview_from_data(financial_data(db, uid, FinancialPlanItem), month, today or today_local(), history=True)
+    user = db.get(User, uid)
+    return overview_from_data(financial_data(db, uid, FinancialPlanItem), month, today or today_local(),
+                              history=True, cycle_day=cycle_day(user))
 
 
 def draft_id(state):
@@ -185,7 +188,9 @@ def bind_existing(db, uid, items):
                     used.add(plans[0].id)
                     item["linked_plan"] = str(plans[0].id)
         if item.get("kind") == "expense" and item.get("frequency") == "actual" and item["payer"] != "third":
-            options = references(db.query(FinancialPlanItem).filter_by(user_id=uid).all(), item["month"])
+            day = cycle_day(db.get(User, uid))
+            key = period_month(date.fromisoformat(item["day"]), day)
+            options = references(db.query(FinancialPlanItem).filter_by(user_id=uid).all(), key, day)
             candidates = reference_candidates(item["name"], item["category"], options)
             selected = next((option for option in options if option["id"] == item.get("expense_plan_id")), None)
             if selected:
@@ -324,7 +329,7 @@ def process_message(message, user, state, db, now, expected_draft):
         db.flush()
         expense_items = [item for item in pending if not item.get("operation") and item.get("kind") == "expense" and item.get("frequency") == "actual"]
         impact = []
-        for period in sorted({item["month"] for item in expense_items}):
+        for period in sorted({period_month(date.fromisoformat(item["day"]), cycle_day(user)) for item in expense_items}):
             overview = monthly_financial_overview(db, user.id, period, today)
             for group in overview["spending"]:
                 if group["planned"] is not None and any(item["category"] == group["category"] for item in expense_items):
@@ -337,12 +342,18 @@ def process_message(message, user, state, db, now, expected_draft):
                      "transactions_created", ids[0] if ids else None)
 
     if intent in (Intent.CONSULT, Intent.SIMULATE, Intent.COMPARE):
-        month = get_month(message, today)
+        day = cycle_day(user)
+        reference = period_bounds(period_month(today, day), day)[0]
+        month = get_month(message, reference)
         if norm(message).strip(".?! ") in {"e no mes passado", "e mes passado", "e no mes anterior"} and state.last_month:
             month = month_add(state.last_month, -1)
         state.last_month = month
         question = contextual_query(db, user.id, message, today)
-        return reply(answer(financial_data(db, user.id, FinancialPlanItem), month, question, today, intent), "financial_summary")
+        text = answer(financial_data(db, user.id, FinancialPlanItem), month, question, today, intent, day)
+        if day != 1:
+            start, end = period_bounds(month, day)
+            text = f"Ciclo de {start:%d/%m/%Y} a {end:%d/%m/%Y}\n" + text
+        return reply(text, "financial_summary")
     if intent == Intent.HELP:
         return reply("Posso registrar receitas e despesas, organizar compromissos e consultar seus valores. Envie um item por linha. Vou pedir confirmação antes de alterar seus dados.")
     if pending and pending[0].get("missing"):

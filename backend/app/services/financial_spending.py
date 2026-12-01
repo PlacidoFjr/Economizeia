@@ -1,8 +1,9 @@
 """Monthly spending references shared by the dashboard and assistant."""
 import re
 
-from app.services.financial_chat_parser import category, norm, occurrence_count
+from app.services.financial_chat_parser import category, norm
 from app.services.financial_chat_records import money_cents
+from app.services.financial_period import period_count
 
 
 def transport_group(name):
@@ -14,14 +15,14 @@ def transport_group(name):
     return None
 
 
-def references(plans, month):
+def references(plans, month, cycle_day=1):
     output = []
     for row in plans:
         item = row.data
         if (item["kind"] not in ("expense", "budget", "reserve") or item["frequency"] == "actual"
                 or item["payer"] not in ("self", "shared")):
             continue
-        count = occurrence_count(item, month)
+        count = period_count(item, month, cycle_day)
         if not count:
             continue
         output.append({
@@ -52,8 +53,8 @@ def choose_reference(name, cat, options):
     return candidates[0]["id"] if len(candidates) == 1 else None
 
 
-def spending_overview(plans, expenses, month):
-    options = references(plans, month)
+def spending_overview(plans, expenses, month, cycle_day=1):
+    options = references(plans, month, cycle_day)
     by_id = {item["id"]: item for item in options}
     categories = {}
     for item in options:
