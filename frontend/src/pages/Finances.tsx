@@ -3,7 +3,7 @@ import FinancialPlanning from '../components/FinancialPlanning'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { endOfMonth, format, startOfMonth } from 'date-fns'
+import { format } from 'date-fns'
 import api from '../services/api'
 import { Plus, DollarSign, Filter, X, Search, Trash2, TrendingUp, TrendingDown } from 'lucide-react'
 import { translateStatus, translateCategory } from '../utils/translations'
@@ -12,6 +12,9 @@ import EmptyState from '../components/EmptyState'
 import ConfirmDialog from '../components/ConfirmDialog'
 import MonthSelector from '../components/MonthSelector'
 import TransactionDescription from '../components/TransactionDescription'
+import { useAuth } from '../contexts/AuthContext'
+import { financialBounds } from '../utils/financialPeriod'
+import { useFinancialMonth } from '../hooks/useFinancialMonth'
 
 const CATEGORIES = [
   { value: '', label: 'Todas as categorias' },
@@ -35,7 +38,9 @@ const STATUS_FILTERS = [
 
 export default function Finances() {
   const queryClient = useQueryClient()
-  const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()))
+  const { user } = useAuth()
+  const cycleDay = user?.financial_cycle_day ?? 1
+  const [selectedMonth, setSelectedMonth] = useFinancialMonth(cycleDay)
   const [filters, setFilters] = useState({
     category: '',
     status: '',
@@ -48,9 +53,10 @@ export default function Finances() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{ id: string; issuer: string } | null>(null)
 
+  const period = financialBounds(selectedMonth, cycleDay)
   const monthRange = {
-    from: format(startOfMonth(selectedMonth), 'yyyy-MM-dd'),
-    to: format(endOfMonth(selectedMonth), 'yyyy-MM-dd'),
+    from: format(period.start, 'yyyy-MM-dd'),
+    to: format(period.end, 'yyyy-MM-dd'),
   }
 
   const deleteMutation = useMutation({
@@ -132,10 +138,10 @@ export default function Finances() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-1">Minhas Finanças</h1>
-          <p className="text-sm text-gray-600">Gerencie receitas, despesas e confira meses anteriores.</p>
+          <p className="text-sm text-gray-600">Gerencie receitas, despesas e confira períodos anteriores.</p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <MonthSelector value={selectedMonth} onChange={setSelectedMonth} compact />
+          <MonthSelector value={selectedMonth} onChange={setSelectedMonth} compact cycleDay={cycleDay} />
           <button
             onClick={() => setShowFilters(!showFilters)}
             className={`flex h-10 items-center justify-center rounded-lg border px-4 text-sm font-semibold transition-colors ${

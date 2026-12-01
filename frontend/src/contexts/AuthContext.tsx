@@ -8,6 +8,7 @@ interface User {
   name: string
   email_verified?: boolean
   is_active?: boolean
+  financial_cycle_day?: number
 }
 
 interface AuthContextType {

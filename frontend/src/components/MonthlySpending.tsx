@@ -4,6 +4,7 @@ import { format } from 'date-fns'
 import api from '../services/api'
 import { useFinancialOverview, financialMoney as money } from './FinancialPlanning'
 import { translateCategory } from '../utils/translations'
+import { financialPeriodLabel } from '../utils/financialPeriod'
 
 export type SpendingTransaction = { id: string; name: string; day: string; amount_cents: number; category: string; plan_id: string | null; needs_link: boolean }
 export type SpendingItem = { id: string; name: string; category: string; planned: number; actual: number; remaining: number; percent: number; transactions: SpendingTransaction[] }
@@ -51,8 +52,8 @@ export default function MonthlySpending({ month }: { month: Date }) {
   const options = groups.flatMap(group => group.items)
   if (!data) return null
   return <section className="rounded-xl border border-slate-200 bg-white p-4 text-slate-950 dark:border-slate-700 dark:bg-slate-900 sm:p-5">
-    <h2 className="text-base font-semibold">Gastos do mês</h2>
-    <p className="mt-1 text-sm text-slate-500">{format(month, 'MM/yyyy')} · Acompanhe os gastos em relação ao previsto.</p>
+    <h2 className="text-base font-semibold">{data.period && data.period.cycle_day !== 1 ? 'Gastos do ciclo' : 'Gastos do mês'}</h2>
+    <p className="mt-1 text-sm text-slate-500">{data.period && data.period.cycle_day !== 1 ? financialPeriodLabel(month, data.period.cycle_day) : format(month, 'MM/yyyy')} · Acompanhe os gastos em relação ao previsto.</p>
     {notice && <p className="mt-2 text-sm" role="status">{notice}</p>}
     {!groups.length && <p className="mt-3 text-sm text-slate-500">Cadastre uma previsão ou registre seu primeiro gasto.</p>}
     <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-2">

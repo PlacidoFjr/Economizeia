@@ -4,11 +4,13 @@ import { Link } from 'react-router-dom'
 import api from '../services/api'
 import type { SpendingCategory } from './MonthlySpending'
 import FinancialPlanManager from './FinancialPlanManager'
+import { useAuth } from '../contexts/AuthContext'
+import { financialPeriodLabel } from '../utils/financialPeriod'
 
 type Item = { id: string; name: string; amount_cents: number; kind: 'income' | 'expense' | 'budget' | 'reserve'; payer: string; payer_name?: string; shared?: boolean; frequency: string; month: string; day?: string; months?: number; occurrence_count?: number }
 export type FinancialActivityRow = { id: string; name: string; amount_cents: number; day: string; type: 'expense' | 'income'; status: string; category?: string }
 type FinancialActivity = { categories: Record<string, number>; issuers: Record<string, number>; trend: { month: string; income: number; expense: number }[]; open_count: number; overdue_count: number; upcoming: FinancialActivityRow[]; planned_due?: FinancialActivityRow[]; recent: FinancialActivityRow[] }
-type Overview = { spending?: SpendingCategory[]; month: string; reserve_total?: number; actual: { reserve?: number; income: number; expense: number; third: number; balance: number; pending: number }; planned: { income: number; expense: number; third: number; budget: number; reserve: number; available: number; cost_of_living: number }; items: Item[]; activity?: FinancialActivity }
+type Overview = { period?: { start: string; end: string; cycle_day: number }; spending?: SpendingCategory[]; month: string; reserve_total?: number; actual: { opening?: number; reserve?: number; income: number; expense: number; third: number; balance: number; pending: number }; planned: { income: number; expense: number; third: number; budget: number; reserve: number; available: number; cost_of_living: number }; items: Item[]; activity?: FinancialActivity }
 export const financialMoney = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const money = financialMoney
 const label = (month: string) => new Date(month + '-01T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
@@ -25,8 +27,9 @@ const groups = [
 ]
 export function useFinancialOverview(month: Date) {
   const key = format(month, 'yyyy-MM')
+  const { user } = useAuth()
   return useQuery<Overview>({
-    queryKey: ['financial-overview', key],
+    queryKey: ['financial-overview', key, user?.financial_cycle_day ?? 1],
     queryFn: async () => (await api.get('/chatbot/overview', { params: { month: key } })).data,
   })
 }
@@ -51,7 +54,7 @@ export default function FinancialPlanning({ month, mode = 'all' }: { month: Date
     ['Falta reservar no mês', Math.max(0, p.reserve - (a.reserve ?? 0))], ['Total guardado na reserva', data.reserve_total ?? 0],
   ] as [string, number][] : []
   return <section className={card + ' space-y-4 text-slate-900 dark:text-slate-100'}>
-    <div><h2 className="text-lg font-bold">{mode === 'reserve' ? 'Reservas' : 'Planejamento financeiro'}</h2><p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{label(data.month)}</p></div>
+    <div><h2 className="text-lg font-bold">{mode === 'reserve' ? 'Reservas' : 'Planejamento financeiro'}</h2><p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{data.period && data.period.cycle_day !== 1 ? financialPeriodLabel(month, data.period.cycle_day) : label(data.month)}</p></div>
     {(mode === 'all' || mode === 'reserve') && <FinancialPlanManager />}
     {metrics.length > 0 && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{metrics.map(([name, amount]) => <div key={name} className="rounded-md border border-slate-200 p-3 dark:border-slate-700"><p className="text-xs text-slate-500 dark:text-slate-400">{name}</p><p className="mt-1 text-lg font-semibold tabular-nums break-words">{money(amount)}</p></div>)}</div>}
     {mode === 'all' && <p className="text-xs text-slate-500 dark:text-slate-400">O disponível planejado considera receitas e despesas previstas, limites e reservas. Gastos de terceiros entram no custo de vida.</p>}
@@ -86,7 +89,7 @@ export function ReserveSummary({ month }: { month: Date }) {
   if (!data || (!data.planned.reserve && !data.actual.reserve && !data.reserve_total)) return null
   return <section className={card + ' text-slate-950 dark:text-slate-100'}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-base font-semibold">Reserva do mês</h2>
+      <h2 className="text-base font-semibold">{data.period && data.period.cycle_day !== 1 ? 'Reserva do ciclo' : 'Reserva do mês'}</h2>
       <Link to="/app/savings-goals" className="text-sm font-semibold text-teal-800 underline dark:text-teal-200">Ver reservas e metas</Link>
     </div>
     <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">

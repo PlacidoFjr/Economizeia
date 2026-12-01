@@ -1,7 +1,6 @@
 import MonthlySpending from '../components/MonthlySpending'
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { format, parseISO, startOfMonth } from 'date-fns'
+import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChevronDown, Plus, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -11,6 +10,8 @@ import type { FinancialActivityRow } from '../components/FinancialPlanning'
 import LoadingSpinner from '../components/LoadingSpinner'
 import MonthSelector from '../components/MonthSelector'
 import api from '../services/api'
+import { useAuth } from '../contexts/AuthContext'
+import { useFinancialMonth } from '../hooks/useFinancialMonth'
 import { translateCategory, translateStatus } from '../utils/translations'
 
 type Investment = { amount_invested: number; current_value: number | null; type: string }
@@ -114,7 +115,9 @@ function InvestmentSummary() {
 }
 
 export default function Dashboard() {
-  const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(new Date()))
+  const { user } = useAuth()
+  const cycleDay = user?.financial_cycle_day ?? 1
+  const [selectedMonth, setSelectedMonth] = useFinancialMonth(cycleDay)
   const { data, isLoading, isError, refetch } = useFinancialOverview(selectedMonth)
   const activity = data?.activity
   const trend = activity?.trend.map((item) => ({
@@ -128,7 +131,7 @@ export default function Dashboard() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Visão geral</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <MonthSelector value={selectedMonth} onChange={setSelectedMonth} compact />
+          <MonthSelector value={selectedMonth} onChange={setSelectedMonth} compact cycleDay={cycleDay} />
           <Link to="/app/transactions/add" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white hover:bg-teal-900">
             <Plus size={16} aria-hidden="true" /> Novo lançamento
           </Link>
@@ -144,11 +147,12 @@ export default function Dashboard() {
       )}
       {data && (
         <>
-          <section aria-label="Resumo do mês" className="grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[1.18fr_2fr]">
+          <section aria-label={cycleDay === 1 ? 'Resumo do mês' : 'Resumo do ciclo'} className="grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[1.18fr_2fr]">
             <div className="bg-[#123b3a] p-5 text-white sm:p-6">
-              <p className="flex items-center gap-2 text-sm font-medium text-teal-100"><WalletCards size={17} aria-hidden="true" /> Saldo realizado no mês</p>
+              <p className="flex items-center gap-2 text-sm font-medium text-teal-100"><WalletCards size={17} aria-hidden="true" /> {cycleDay === 1 ? 'Saldo realizado no mês' : 'Saldo disponível no ciclo'}</p>
               <p className="mt-3 break-words text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{money(data.actual.balance)}</p>
-              <p className="mt-2 text-sm text-teal-100">Receitas recebidas menos saídas, incluindo a reserva guardada</p>
+              <p className="mt-2 text-sm text-teal-100">{cycleDay === 1 ? 'Receitas recebidas menos saídas, incluindo a reserva guardada' : 'Saldo anterior + receitas recebidas − saídas, incluindo a reserva guardada'}</p>
+              {cycleDay !== 1 && <p className="mt-2 text-sm text-teal-100">Saldo anterior: {money(data.actual.opening ?? 0)}</p>}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 p-5 md:grid-cols-3 sm:p-6">
               {[
@@ -180,7 +184,7 @@ export default function Dashboard() {
               <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
                 <section className={panel}>
                   <h2 className={heading}>Evolução financeira</h2>
-                  <p className={muted + ' mt-1'}>Receitas e despesas realizadas em seis meses</p>
+                  <p className={muted + ' mt-1'}>{cycleDay === 1 ? 'Receitas e despesas realizadas em seis meses' : 'Receitas e despesas realizadas em seis ciclos'}</p>
                   {trend.some(({ income, expense }) => income || expense) ? (
                     <div className="mt-4 h-64 min-w-0">
                       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -211,10 +215,10 @@ export default function Dashboard() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <section id="vencimentos" tabIndex={-1} className={panel + ' scroll-mt-20'}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className={heading}>Vencimentos do mês{activity.open_count > 0 && ' (' + activity.open_count + ')'}</h2>
+                    <h2 className={heading}>{cycleDay === 1 ? 'Vencimentos do mês' : 'Vencimentos do ciclo'}{activity.open_count > 0 && ' (' + activity.open_count + ')'}</h2>
                     <Link to="/app/finances" className={link}>Ver finanças</Link>
                   </div>
-                  <ActivityList items={activity.upcoming} empty="Nenhuma conta em aberto neste mês." upcoming />
+                  <ActivityList items={activity.upcoming} empty="Nenhuma conta em aberto neste período." upcoming />
                   {!!activity.planned_due?.length && (
                     <details className="mt-4 border-t border-slate-200 pt-3">
                       <summary className="cursor-pointer text-sm font-semibold text-slate-700">Compromissos previstos</summary>
@@ -223,8 +227,8 @@ export default function Dashboard() {
                   )}
                 </section>
                 <section className={panel}>
-                  <h2 className={heading}>Lançamentos do mês</h2>
-                  <ActivityList items={activity.recent} empty="Nenhum lançamento neste mês." />
+                  <h2 className={heading}>{cycleDay === 1 ? 'Lançamentos do mês' : 'Lançamentos do ciclo'}</h2>
+                  <ActivityList items={activity.recent} empty="Nenhum lançamento neste período." />
                 </section>
               </div>
             </>

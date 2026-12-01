@@ -1,4 +1,6 @@
 import FinancialPlanning from '../components/FinancialPlanning'
+import { useAuth } from '../contexts/AuthContext'
+import { financialMonth } from '../utils/financialPeriod'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../services/api'
@@ -19,6 +21,7 @@ interface SavingsGoal {
 }
 
 export default function SavingsGoals() {
+  const { user } = useAuth()
   const queryClient = useQueryClient()
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -156,7 +159,7 @@ export default function SavingsGoals() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <FinancialPlanning month={new Date()} mode="reserve" />
+      <FinancialPlanning month={financialMonth(new Date(), user?.financial_cycle_day ?? 1)} mode="reserve" />
       <ConfirmDialog
         open={!!pendingDelete}
         title="Excluir meta?"
